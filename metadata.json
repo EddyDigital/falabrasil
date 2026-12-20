@@ -1,0 +1,6 @@
+{
+  "name": "FalaBrasil — Darija to Brazilian Portuguese",
+  "description": "Mobile-first Moroccan Darija & French to Brazilian Portuguese (pt-BR) learning platform for everyday fluency and the MEC naturalization exam.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
