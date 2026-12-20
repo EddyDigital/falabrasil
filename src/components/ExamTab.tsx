@@ -34,6 +34,7 @@ import {
 } from '../utils/speech';
 import { getUiStrings } from '../utils/i18n';
 import { getExamPrepStrings } from '../utils/examPrepI18n';
+import { requestMecWritingCorrection } from '../utils/geminiClient';
 import { ExamPrepSection } from './ExamPrepSection';
 
 interface ExamTabProps {
@@ -179,21 +180,12 @@ export function ExamTab({
     setAiError('');
     setAiFeedback(null);
     try {
-      const resp = await fetch('/api/correct-writing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: writingText,
-          promptTitle: activeExam.writingTask.title,
-          promptInstructions: activeExam.writingTask.promptPt,
-        }),
+      const feedback = await requestMecWritingCorrection({
+        text: writingText,
+        promptTitle: activeExam.writingTask.title,
+        promptInstructions: activeExam.writingTask.promptPt,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setAiError(data.error || t.exam.aiOfflineError);
-      } else {
-        setAiFeedback(data as AiWritingFeedback);
-      }
+      setAiFeedback(feedback);
     } catch {
       setAiError(t.exam.aiOfflineError);
     } finally {

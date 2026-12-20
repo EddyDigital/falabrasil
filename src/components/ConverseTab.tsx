@@ -36,6 +36,7 @@ import {
   type ConverseScenario,
 } from '../data/converseData';
 import { getExtraStrings } from '../utils/i18nExtra';
+import { requestConverseTurn, requestLevelEvaluation } from '../utils/geminiClient';
 import { AudioButton } from './AudioButton';
 import { DisplayOptionsPopover } from './DisplayOptionsPopover';
 import {
@@ -227,37 +228,18 @@ export function ConverseTab({
     };
 
     try {
-      const res = await fetch('/api/converse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          history: nextHistory.slice(-10).map((m) => ({ role: m.role, text: m.pt })),
-          scenarioId: scenario.id,
-          scenarioTitle: scenario.title.en,
-          personaName: scenario.personaName,
-          uiLang,
-          learnerName: profile.name,
-        }),
+      const aiReply = await requestConverseTurn({
+        message: text,
+        history: messages.slice(-10).map((m) => ({ role: m.role, text: m.pt })),
+        scenarioTitle: scenario.title.en,
+        personaName: scenario.personaName,
+        uiLang,
+        learnerName: profile.name,
       });
 
-      if (res.ok) {
-        const json = await res.json();
-        if (!json.offlineFallback && json.replyPt) {
-          replyData = {
-            replyPt: json.replyPt,
-            replyPhonetic: json.replyPhonetic || '',
-            replyTranslation: json.replyTranslation || '',
-            replyDarijaAr: json.replyDarijaAr || '',
-            replyDarijaLat: json.replyDarijaLat || '',
-            coaching: json.coaching,
-            source: 'ai',
-          };
-          setEngineMode('ai');
-        } else {
-          replyData = generateOfflineTutorReply(scenario.id, text, userTurns.length, uiLang);
-          setEngineMode('offline');
-        }
+      if (aiReply) {
+        replyData = aiReply;
+        setEngineMode('ai');
       } else {
         replyData = generateOfflineTutorReply(scenario.id, text, userTurns.length, uiLang);
         setEngineMode('offline');
@@ -334,21 +316,10 @@ export function ConverseTab({
     let report: LevelEvaluationRecord;
 
     try {
-      const res = await fetch('/api/evaluate-level', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ samples, mode, uiLang }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (!json.offlineFallback && json.level) {
-          report = json as LevelEvaluationRecord;
-          setEngineMode('ai');
-        } else {
-          report = evaluateOfflineLevel(samples, mode, uiLang);
-          setEngineMode('offline');
-        }
+      const aiReport = await requestLevelEvaluation({ samples, mode, uiLang });
+      if (aiReport) {
+        report = aiReport;
+        setEngineMode('ai');
       } else {
         report = evaluateOfflineLevel(samples, mode, uiLang);
         setEngineMode('offline');

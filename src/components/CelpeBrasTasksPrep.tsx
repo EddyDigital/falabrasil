@@ -19,6 +19,7 @@ import {
 } from '../data/examPrepData';
 import { getExamPrepStrings } from '../utils/examPrepI18n';
 import { countSentences, evaluateMiniTaskOffline } from '../utils/examPrepEngine';
+import { requestMiniTaskGrade } from '../utils/geminiClient';
 import { countWords } from '../utils/scoring';
 import { stopSpeaking, type SpeechRate } from '../utils/speech';
 import { AudioButton } from './AudioButton';
@@ -104,22 +105,17 @@ export function CelpeBrasTasksPrep({
 
     let result: MiniTaskEvaluation | null = null;
     try {
-      const resp = await fetch('/api/exam-task-grade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          taskId: activeTask.id,
-          taskKind: activeTask.kind,
-          register: activeTask.register,
-          sourceTextPt: activeTask.sourceTextPt,
-          taskPromptPt: activeTask.taskPromptPt,
-          userText: text,
-          uiLang,
-        }),
+      const aiGrade = await requestMiniTaskGrade({
+        taskId: activeTask.id,
+        taskKind: activeTask.kind,
+        register: activeTask.register,
+        sourceTextPt: activeTask.sourceTextPt,
+        taskPromptPt: activeTask.taskPromptPt,
+        userText: text,
+        uiLang,
       });
-      const data = await resp.json();
-      if (resp.ok && !data.offlineFallback && typeof data.taskCompletionScore === 'number') {
-        result = data as MiniTaskEvaluation;
+      if (aiGrade) {
+        result = aiGrade;
       }
     } catch {
       // Fall back to deterministic offline evaluator

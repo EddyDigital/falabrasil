@@ -18,6 +18,7 @@ import type {
 } from '../types';
 import { resolveOfflineQuickHelper } from '../data/converseData';
 import { getExtraStrings } from '../utils/i18nExtra';
+import { requestQuickHelper } from '../utils/geminiClient';
 import {
   isSpeechRecognitionSupported,
   startPtBrRecognition,
@@ -59,28 +60,9 @@ export function QuickHelperButton({
     setSaved(false);
 
     try {
-      const res = await fetch('/api/quick-helper', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, uiLang }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (!json.offlineFallback && json.naturalPt) {
-          setResult({
-            naturalPt: json.naturalPt,
-            formalPt: json.formalPt,
-            phonetic: json.phonetic || '',
-            darijaAr: json.darijaAr || '',
-            darijaLat: json.darijaLat || '',
-            explanation: json.explanation || '',
-            frenchBridge: json.frenchBridge || '',
-            source: 'ai',
-          });
-        } else {
-          setResult(resolveOfflineQuickHelper(q, uiLang));
-        }
+      const aiResult = await requestQuickHelper({ query: q, uiLang });
+      if (aiResult) {
+        setResult(aiResult);
       } else {
         setResult(resolveOfflineQuickHelper(q, uiLang));
       }

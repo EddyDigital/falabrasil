@@ -25,6 +25,7 @@ import type {
 import { ORAL_INTERVIEW_QUESTIONS } from '../data/examPrepData';
 import { getExamPrepStrings } from '../utils/examPrepI18n';
 import { evaluateOralInterviewOffline } from '../utils/examPrepEngine';
+import { requestOralInterviewEvaluation } from '../utils/geminiClient';
 import {
   isSpeechRecognitionSupported,
   startPtBrRecognition,
@@ -186,22 +187,17 @@ export function OralInterviewPrep({
 
     let finalReport: OralInterviewEvaluation | null = null;
     try {
-      const resp = await fetch('/api/exam-oral-eval', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uiLang,
-          learnerName: profile.name,
-          answers: ORAL_INTERVIEW_QUESTIONS.map((q) => ({
-            topic: q.topic[uiLang],
-            questionPt: q.examinerQuestionPt,
-            answerPt: (answers[q.id] || '').trim(),
-          })),
-        }),
+      const aiReport = await requestOralInterviewEvaluation({
+        uiLang,
+        learnerName: profile.name,
+        answers: ORAL_INTERVIEW_QUESTIONS.map((q) => ({
+          topic: q.topic[uiLang],
+          questionPt: q.examinerQuestionPt,
+          answerPt: (answers[q.id] || '').trim(),
+        })),
       });
-      const data = await resp.json();
-      if (resp.ok && !data.offlineFallback && data.scores && data.band) {
-        finalReport = data as OralInterviewEvaluation;
+      if (aiReport) {
+        finalReport = aiReport;
       }
     } catch {
       // Fall back cleanly to deterministic offline rubric

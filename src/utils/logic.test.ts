@@ -80,6 +80,12 @@ import {
   simulateRoleplayTurnOffline,
 } from './roleplaySimEngine';
 import { getRoleplaySimStrings } from './roleplaySimI18n';
+import {
+  buildMultiTurnContents,
+  DEFAULT_GEMINI_MODEL,
+  parseGeminiJson,
+} from './geminiClient';
+import geminiProxyHandler from '../../api/gemini';
 
 test('SRS scheduling increases intervals on good/easy and resets on again', () => {
   const t0 = 1_700_000_000_000;
@@ -848,6 +854,98 @@ test('Street & Traps module has >=25 false friends, >=25 street items across 4 c
     assert.equal(restored.profiles.profile_1.streetTraps.bestRapidFireScore, 180);
     assert.deepEqual(restored.profiles.profile_1.streetTraps.masteredIds, ['ff-01', 'sl-01', 'sl-08']);
     assert.deepEqual(restored.profiles.profile_1.streetTraps.bookmarkedIds, ['ff-03', 'ff-07']);
+  }
+});
+
+test('Gemini client helpers build valid multi-turn contents and parse fenced JSON safely', () => {
+  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
+
+  const turns = buildMultiTurnContents(
+    [
+      { role: 'npc', text: 'Oi, tudo bem? O que vai levar hoje?' },
+      { role: 'user', text: 'Oi! Eu quero dois pães de queijo.' },
+      { role: 'assistant', text: 'Mais alguma coisa?' },
+    ],
+    'Quanto deu tudo?'
+  );
+  // Opening model turn gets a leading user turn so Gemini receives valid alternating roles
+  assert.equal(turns[0].role, 'user');
+  assert.equal(turns[1].role, 'model');
+  assert.equal(turns[turns.length - 1].role, 'user');
+  assert.equal(turns[turns.length - 1].parts[0].text, 'Quanto deu tudo?');
+
+  const parsedRaw = parseGeminiJson<{ ok: boolean; score: number }>('{"ok":true,"score":4.5}');
+  assert.deepEqual(parsedRaw, { ok: true, score: 4.5 });
+
+  const parsedFenced = parseGeminiJson<{ replyPt: string }>(
+    '```json\n{"replyPt":"Beleza, combinado!"}\n```'
+  );
+  assert.deepEqual(parsedFenced, { replyPt: 'Beleza, combinado!' });
+  assert.equal(parseGeminiJson('not-json'), null);
+});
+
+test('Vercel api/gemini.ts handler enforces POST method, server API key, and payload validation', async () => {
+  const createMockRes = () => {
+    const headers: Record<string, string> = {};
+    let statusCode = 200;
+    let body: unknown = null;
+    return {
+      headers,
+      get statusCode() {
+        return statusCode;
+      },
+      get body() {
+        return body;
+      },
+      setHeader(k: string, v: string) {
+        headers[k] = v;
+      },
+      status(code: number) {
+        statusCode = code;
+        return {
+          json(payload: unknown) {
+            body = payload;
+          },
+        };
+      },
+    };
+  };
+
+  // 1. Non-POST returns 405 with Allow: POST
+  const res405 = createMockRes();
+  await geminiProxyHandler({ method: 'GET' }, res405);
+  assert.equal(res405.statusCode, 405);
+  assert.equal(res405.headers.Allow, 'POST');
+  assert.ok(typeof (res405.body as { error?: string })?.error === 'string');
+
+  // 2. Missing GEMINI_API_KEY returns 500
+  const savedKey = process.env.GEMINI_API_KEY;
+  try {
+    delete process.env.GEMINI_API_KEY;
+    const res500 = createMockRes();
+    await geminiProxyHandler({ method: 'POST', body: { contents: 'Oi!' } }, res500);
+    assert.equal(res500.statusCode, 500);
+    assert.ok(typeof (res500.body as { error?: string })?.error === 'string');
+
+    // 3. Missing contents returns 400 when key is present
+    process.env.GEMINI_API_KEY = 'test-server-key-only';
+    const res400Empty = createMockRes();
+    await geminiProxyHandler({ method: 'POST', body: { model: 'gemini-2.5-flash' } }, res400Empty);
+    assert.equal(res400Empty.statusCode, 400);
+
+    // 4. Invalid model name returns 400
+    const res400Model = createMockRes();
+    await geminiProxyHandler(
+      { method: 'POST', body: { model: '../bad model!', contents: 'Oi!' } },
+      res400Model
+    );
+    assert.equal(res400Model.statusCode, 400);
+  } finally {
+    if (savedKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = savedKey;
+    }
   }
 });
 

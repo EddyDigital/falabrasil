@@ -35,6 +35,7 @@ import {
   type RoleplayCoachingFeedback,
 } from '../utils/roleplaySimEngine';
 import { getRoleplaySimStrings } from '../utils/roleplaySimI18n';
+import { requestRoleplaySimTurn } from '../utils/geminiClient';
 import {
   isSpeechRecognitionSupported,
   speakPtBr,
@@ -279,49 +280,31 @@ export function RoleplaySimulator({
     let finalGoalIds = offlineTurn.allCompletedGoalIds;
 
     try {
-      const resp = await fetch('/api/roleplay-sim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          missionId: activeMission.id,
-          missionTitle: activeMission.titlePt,
-          npcName: activeMission.npcName,
-          npcRole: activeMission.npcRole.en,
-          difficulty,
-          uiLang,
-          learnerName: profile.name,
-          message: text,
-          goals: activeMission.goals.map((g) => ({ id: g.id, label: g.label.en })),
-          completedGoalIds,
-          history: messages.slice(-6).map((m) => ({ role: m.role, text: m.pt })),
-        }),
+      const data = await requestRoleplaySimTurn({
+        missionTitle: activeMission.titlePt,
+        npcName: activeMission.npcName,
+        npcRole: activeMission.npcRole.en,
+        difficulty,
+        uiLang,
+        learnerName: profile.name,
+        message: text,
+        goals: activeMission.goals.map((g) => ({ id: g.id, label: g.label.en })),
+        completedGoalIds,
+        history: messages.slice(-6).map((m) => ({ role: m.role, text: m.pt })),
       });
 
-      if (resp.ok) {
-        const data = (await resp.json()) as {
-          offlineFallback?: boolean;
-          replyPt?: string;
-          replyPhonetic?: string;
-          replyTranslation?: string;
-          replyDarijaAr?: string;
-          replyDarijaLat?: string;
-          achievedGoalIds?: string[];
-          coaching?: RoleplayCoachingFeedback;
-        };
-
-        if (!data.offlineFallback && data.replyPt) {
-          finalReplyPt = data.replyPt;
-          finalReplyPhonetic = data.replyPhonetic || offlineTurn.replyPhonetic;
-          finalReplyTranslation = data.replyTranslation || offlineTurn.replyTranslation;
-          finalReplyDarijaAr = data.replyDarijaAr || offlineTurn.replyDarijaAr;
-          finalReplyDarijaLat = data.replyDarijaLat || offlineTurn.replyDarijaLat;
-          if (data.coaching?.naturalPt && data.coaching?.quickTip) {
-            finalCoaching = data.coaching;
-          }
-          if (Array.isArray(data.achievedGoalIds)) {
-            const merged = new Set([...offlineTurn.allCompletedGoalIds, ...data.achievedGoalIds]);
-            finalGoalIds = activeMission.goals.map((g) => g.id).filter((id) => merged.has(id));
-          }
+      if (data && data.replyPt) {
+        finalReplyPt = data.replyPt;
+        finalReplyPhonetic = data.replyPhonetic || offlineTurn.replyPhonetic;
+        finalReplyTranslation = data.replyTranslation || offlineTurn.replyTranslation;
+        finalReplyDarijaAr = data.replyDarijaAr || offlineTurn.replyDarijaAr;
+        finalReplyDarijaLat = data.replyDarijaLat || offlineTurn.replyDarijaLat;
+        if (data.coaching?.naturalPt && data.coaching?.quickTip) {
+          finalCoaching = data.coaching;
+        }
+        if (Array.isArray(data.achievedGoalIds)) {
+          const merged = new Set([...offlineTurn.allCompletedGoalIds, ...data.achievedGoalIds]);
+          finalGoalIds = activeMission.goals.map((g) => g.id).filter((id) => merged.has(id));
         }
       }
     } catch {

@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import geminiProxyHandler from './api/gemini';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,6 +100,11 @@ async function startServer() {
       ok: true,
       aiTutorAvailable: Boolean(hasValidApiKey()),
     });
+  });
+
+  // Mount the exact same Vercel serverless handler locally so /api/gemini works identically in dev & production
+  app.all('/api/gemini', (req, res) => {
+    void geminiProxyHandler(req, res);
   });
 
   app.post('/api/correct-writing', async (req, res) => {
